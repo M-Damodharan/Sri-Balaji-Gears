@@ -608,23 +608,47 @@ h1 em, h2 em, h3 em, .highlight-gold {
   flex-shrink: 0;
 }
 
-/* Theme Toggle Button (Desktop & Mobile) */
+/* 3-Mode Theme Selector (System Default / Light / Dark) */
+.theme-selector {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .theme-toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 40px;
+  gap: 4px;
   height: 40px;
-  padding: 0;
+  padding: 0 9px;
   border-radius: var(--radius-sm);
   background: var(--surface-tint);
   border: 1px solid var(--border-medium);
   color: var(--gold-300);
   cursor: pointer;
   flex-shrink: 0;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.theme-current-text {
+  display: none;
+}
+
+@media (min-width: 1680px) {
+  .theme-current-text {
+    display: inline;
+  }
+  .theme-toggle {
+    padding: 0 11px;
+    gap: 6px;
+  }
 }
 
 .theme-toggle:hover {
@@ -641,37 +665,44 @@ h1 em, h2 em, h3 em, .highlight-gold {
 }
 
 .theme-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.theme-toggle:hover svg {
-  transform: rotate(12deg);
-}
-
-[data-theme="dark"] .theme-toggle .icon-moon {
-  display: block;
-}
-[data-theme="dark"] .theme-toggle .icon-sun {
+.theme-toggle .icon-system,
+.theme-toggle .icon-sun,
+.theme-toggle .icon-moon {
   display: none;
 }
 
-[data-theme="light"] .theme-toggle .icon-sun {
+[data-theme-mode="system"] .theme-toggle .icon-system {
   display: block;
 }
-[data-theme="light"] .theme-toggle .icon-moon {
-  display: none;
+[data-theme-mode="light"] .theme-toggle .icon-sun {
+  display: block;
+}
+[data-theme-mode="dark"] .theme-toggle .icon-moon {
+  display: block;
 }
 
-/* Tooltip for Desktop Toggle */
+.theme-chevron {
+  width: 12px !important;
+  height: 12px !important;
+  opacity: 0.75;
+  transition: transform var(--transition-fast);
+}
+
+.theme-selector.open .theme-chevron {
+  transform: rotate(180deg);
+}
+
+/* Tooltip for Desktop Selector */
 .theme-toggle[data-tooltip]::after {
   content: attr(data-tooltip);
   position: absolute;
   top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%) translateY(-4px);
+  right: 0;
   background: var(--bg-surface-elevated);
   color: var(--ink-primary);
   border: 1px solid var(--border-gold);
@@ -688,37 +719,153 @@ h1 em, h2 em, h3 em, .highlight-gold {
   z-index: 80;
 }
 
-.theme-toggle[data-tooltip]:hover::after,
-.theme-toggle[data-tooltip]:focus-visible::after {
+.theme-selector:not(.open) .theme-toggle[data-tooltip]:hover::after,
+.theme-selector:not(.open) .theme-toggle[data-tooltip]:focus-visible::after {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
 }
 
-/* Mobile Drawer Theme Toggle Variant */
-.theme-toggle-mobile {
+/* Desktop Theme Dropdown Menu */
+.theme-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 192px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--modal-bg);
+  background-color: var(--modal-bg);
+  border: 1px solid var(--border-gold);
+  box-shadow: var(--shadow-lg);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 95;
+}
+
+.theme-selector.open .theme-menu {
+  display: flex;
+  animation: fadeInDown 0.16s ease-out;
+}
+
+.theme-option {
   width: 100%;
-  height: auto;
-  padding: 10px 14px;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--ink-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.theme-toggle-mobile .theme-toggle-left {
+.theme-option-left {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
-.theme-toggle-mobile .theme-toggle-hint {
-  font-size: 0.72rem;
-  font-family: var(--font-mono);
+.theme-option svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
   color: var(--gold-300);
+}
+
+.theme-option:hover {
+  background: var(--surface-tint-hover);
+  color: var(--ink-heading);
+}
+
+.theme-option:focus-visible {
+  outline: 2px solid var(--gold-400);
+  outline-offset: -2px;
+}
+
+.theme-option.is-active {
+  background: rgba(184, 138, 59, 0.14);
+  border-color: var(--border-gold);
+  color: var(--gold-300);
+  font-weight: 700;
+}
+
+.theme-option-check {
+  font-size: 0.75rem;
+  opacity: 0;
+  color: var(--gold-400);
+}
+
+.theme-option.is-active .theme-option-check {
+  opacity: 1;
+}
+
+/* Mobile Drawer 3-Mode Theme Control */
+.theme-mobile-control {
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid var(--border-subtle);
+}
+
+.theme-mobile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.theme-mobile-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.theme-mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.theme-mobile-pill svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.theme-mobile-pill:hover {
+  background: var(--surface-tint-hover);
+  color: var(--ink-heading);
+}
+
+.theme-mobile-pill.is-active {
+  background: rgba(184, 138, 59, 0.16);
+  border-color: var(--border-gold);
+  color: var(--gold-300);
+  font-weight: 700;
 }
 
 /* Mobile Hamburger Toggle */
