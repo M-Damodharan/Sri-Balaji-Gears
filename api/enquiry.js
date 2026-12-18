@@ -4,10 +4,37 @@ export const config = {
   }
 };
 
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
+const ALLOWED_EXTENSIONS = new Set([
+  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg',
+  'zip', 'dxf', 'dwg', 'step', 'stp', 'iges', 'igs'
+]);
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function sanitizeFilename(filename) {
+  return String(filename || 'attachment')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 120);
+}
+
 async function getRawBody(req) {
   const chunks = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > MAX_UPLOAD_BYTES + 1024 * 1024) {
+      throw new Error('PAYLOAD_TOO_LARGE');
+    }
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
 }
@@ -38,7 +65,6 @@ function parseMultipart(buffer, boundary) {
 }
 
 export default async function handler(req, res) {
-  // Enterprise CORS & Security Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
@@ -87,11 +113,16 @@ export default async function handler(req, res) {
     const company = (body.company || '').trim();
     const email = (body.email || '').trim();
     const phone = (body.phone || '').trim();
-    const category = (body.category || 'General Engineering RFQ').trim();
+    const rawProjectType = (body.projectType || body.category || 'General Engineering RFQ').trim();
+    const otherCategory = (body.otherCategory || '').trim();
+    const category = rawProjectType === 'Others' && otherCategory
+      ? `Others: ${otherCategory}`
+      : rawProjectType;
     const specifications = (body.specifications || '').trim();
-    const volume = (body.volume || body.quantity || 'Not specified').trim();
+    const volume = (body.quantity || body.volume || 'Not specified').trim();
     const message = (body.message || '').trim();
 
+    // 2. Server-side field validation
     if (!name || !email || !phone) {
       return res.status(400).json({
         success: false,
@@ -99,16 +130,66 @@ export default async function handler(req, res) {
       });
     }
 
-    // Generate unique reference ID: SBG-RFQ-YYYYMMDD-XXXX
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please enter a valid corporate or business email address.'
+      });
+    }
+
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (!/^[+\d\s\-().]{7,25}$/.test(phone) || phoneDigits.length < 7) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please enter a valid telephone or mobile number.'
+      });
+    }
+
+    // 3. File attachment security validation
+    let safeFilename = '';
+    if (fileAttachment && fileAttachment.data && fileAttachment.data.length > 0) {
+      if (fileAttachment.data.length > MAX_UPLOAD_BYTES) {
+        return res.status(400).json({
+          success: false,
+          error: 'Attachment exceeds the 15 MB maximum limit. Please upload a smaller file.'
+        });
+      }
+      safeFilename = sanitizeFilename(fileAttachment.filename);
+      const ext = safeFilename.includes('.') ? safeFilename.split('.').pop().toLowerCase() : '';
+      if (!ALLOWED_EXTENSIONS.has(ext)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Unsupported attachment file format. Allowed: PDF, DWG, DXF, STEP, STP, IGES, Office, ZIP, or PNG/JPG.'
+        });
+      }
+    }
+
+    const brevoApiKey = process.env.BREVO_API_KEY;
+    const targetEmail = process.env.ERP_EMAIL || 'erp@sribalajigears.com';
+
+    if (!brevoApiKey) {
+      console.error('RFQ Error: BREVO_API_KEY environment variable is not configured.');
+      return res.status(503).json({
+        success: false,
+        error: 'Email gateway is not configured on this server. Please email erp@sribalajigears.com or call +91 73733 34411.'
+      });
+    }
+
+    // Generate unique reference ID only after validation passes
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
     const randStr = Math.floor(1000 + Math.random() * 9000).toString();
     const referenceId = `SBG-RFQ-${dateStr}-${randStr}`;
 
-    const brevoApiKey = process.env.BREVO_API_KEY;
-    const targetEmail = process.env.ERP_EMAIL || 'erp@sribalajigears.com';
+    const safeName = escapeHtml(name);
+    const safeCompany = escapeHtml(company || 'Not specified');
+    const safeEmail = escapeHtml(email);
+    const safePhone = escapeHtml(phone);
+    const safeCategory = escapeHtml(category);
+    const safeSpecs = escapeHtml(specifications || 'Standard specifications');
+    const safeVolume = escapeHtml(volume);
+    const safeMessage = escapeHtml(message).replace(/\n/g, '<br>') || 'No additional message provided.';
 
-    // 2. Email HTML Template for Plant / Engineering Desk
     const plantHtml = `
 <!DOCTYPE html>
 <html>
@@ -139,27 +220,26 @@ export default async function handler(req, res) {
     <div class="body">
       <div class="ref-badge">REFERENCE ID: <strong>${referenceId}</strong></div>
       <table>
-        <tr><td class="label">Client Name</td><td class="value"><strong>${name}</strong></td></tr>
-        <tr><td class="label">Company / Unit</td><td class="value">${company || 'Not specified'}</td></tr>
-        <tr><td class="label">Work Email</td><td class="value"><a href="mailto:${email}" style="color:#efad2d;">${email}</a></td></tr>
-        <tr><td class="label">Phone / WhatsApp</td><td class="value"><a href="tel:${phone}" style="color:#efad2d;">${phone}</a></td></tr>
-        <tr><td class="label">Requirement Category</td><td class="value"><strong>${category}</strong></td></tr>
-        <tr><td class="label">Technical Specifications</td><td class="value">${specifications || 'Standard specifications'}</td></tr>
-        <tr><td class="label">Volume / Batch Size</td><td class="value">${volume}</td></tr>
-        ${fileAttachment ? `<tr><td class="label">Uploaded Drawing</td><td class="value">📎 ${fileAttachment.filename}</td></tr>` : ''}
+        <tr><td class="label">Client Name</td><td class="value"><strong>${safeName}</strong></td></tr>
+        <tr><td class="label">Company / Unit</td><td class="value">${safeCompany}</td></tr>
+        <tr><td class="label">Work Email</td><td class="value"><a href="mailto:${safeEmail}" style="color:#efad2d;">${safeEmail}</a></td></tr>
+        <tr><td class="label">Phone / WhatsApp</td><td class="value"><a href="tel:${safePhone}" style="color:#efad2d;">${safePhone}</a></td></tr>
+        <tr><td class="label">Requirement Category</td><td class="value"><strong>${safeCategory}</strong></td></tr>
+        <tr><td class="label">Technical Specifications</td><td class="value">${safeSpecs}</td></tr>
+        <tr><td class="label">Volume / Batch Size</td><td class="value">${safeVolume}</td></tr>
+        ${safeFilename ? `<tr><td class="label">Uploaded Drawing</td><td class="value">📎 ${escapeHtml(safeFilename)}</td></tr>` : ''}
       </table>
-      <div style="margin-top: 20px; font-weight: bold; color: #efad2d; font-size: 13px; text-transform: uppercase;">Technical Scope & Message</div>
-      <div class="message-box">${message.replace(/\n/g, '<br>') || 'No additional message provided.'}</div>
+      <div style="margin-top: 20px; font-weight: bold; color: #efad2d; font-size: 13px; text-transform: uppercase;">Technical Scope &amp; Message</div>
+      <div class="message-box">${safeMessage}</div>
     </div>
     <div class="footer">
-      Sri Balaji Gears RFQ Desk · Hosur, Tamil Nadu · Direct delivery via Vercel Production
+      Sri Balaji Gears RFQ Desk · SIPCOT Phase I, Hosur, Tamil Nadu
     </div>
   </div>
 </body>
 </html>
     `;
 
-    // 3. Email HTML Template for Customer Confirmation Receipt
     const clientHtml = `
 <!DOCTYPE html>
 <html>
@@ -182,7 +262,7 @@ export default async function handler(req, res) {
                   SRI BALAJI <span style="color:#efad2d;">GEARS</span>
                 </div>
                 <div style="font-size:11px; color:#94a3b8; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; margin-top:4px;">
-                  Tier-1 Automotive Seating &amp; Chassis Welded Assemblies · Hosur
+                  Automotive Seating &amp; Welded Assemblies · Hosur
                 </div>
               </td>
               <td align="right">
@@ -217,26 +297,26 @@ export default async function handler(req, res) {
       <tr>
         <td style="padding:28px 28px 20px 28px; line-height:1.6; color:#334155; font-size:14px;">
           <p style="margin:0 0 16px 0; font-size:15px; color:#0f172a;">
-            Dear <strong>${name}</strong>,
+            Dear <strong>${safeName}</strong>,
           </p>
           <p style="margin:0 0 16px 0;">
-            Thank you for reaching out to <strong>Sri Balaji Gears</strong>. Your quotation enquiry for <strong>${category}</strong> has been logged in our engineering desk.
+            Thank you for reaching out to <strong>Sri Balaji Gears</strong>. Your quotation enquiry for <strong>${safeCategory}</strong> has been logged with our engineering desk.
           </p>
           <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background:#f1f5f9; border-radius:8px; padding:12px; margin-bottom:20px;">
-            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569; width:35%;">Company:</td><td style="padding:6px 10px; color:#0f172a;">${company || 'Not specified'}</td></tr>
-            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Category:</td><td style="padding:6px 10px; color:#0f172a;">${category}</td></tr>
-            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Volume / Batch:</td><td style="padding:6px 10px; color:#0f172a;">${volume}</td></tr>
-            ${fileAttachment ? `<tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Technical Drawing:</td><td style="padding:6px 10px; color:#059669; font-weight:bold;">📎 ${fileAttachment.filename} (Received)</td></tr>` : ''}
+            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569; width:35%;">Company:</td><td style="padding:6px 10px; color:#0f172a;">${safeCompany}</td></tr>
+            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Category:</td><td style="padding:6px 10px; color:#0f172a;">${safeCategory}</td></tr>
+            <tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Volume / Batch:</td><td style="padding:6px 10px; color:#0f172a;">${safeVolume}</td></tr>
+            ${safeFilename ? `<tr><td style="padding:6px 10px; font-weight:bold; color:#475569;">Technical Drawing:</td><td style="padding:6px 10px; color:#059669; font-weight:bold;">📎 ${escapeHtml(safeFilename)} (Received)</td></tr>` : ''}
           </table>
           <p style="margin:0 0 8px 0; font-size:13px; color:#64748b;">
-            Our technical review team is evaluating your requirements against our press fleet (50T–300T) and robotic welding capabilities. You will receive our formal quotation within <strong>24 to 48 business hours</strong>.
+            Our technical review team is evaluating your requirements. You will receive our formal response within <strong>24 to 48 business hours</strong>.
           </p>
         </td>
       </tr>
       <tr>
         <td style="background-color:#07111e; padding:20px 28px; text-align:center; color:#94a3b8; font-size:12px;">
           <div style="color:#ffffff; font-weight:700; font-size:13px; margin-bottom:4px;">Sri Balaji Gears · Manufacturing Facility</div>
-          <div>SF No. 138/4, Belagondapalli Village, Thally Road, Denkanikottai Taluk, Krishnagiri Dist, Tamil Nadu - 635114</div>
+          <div>SIPCOT Industrial Complex, Phase I, Hosur, Tamil Nadu - 635126</div>
           <div style="margin-top:6px; color:#efad2d;">Direct Engineering Line: +91 73733 34411 · erp@sribalajigears.com</div>
         </td>
       </tr>
@@ -246,68 +326,78 @@ export default async function handler(req, res) {
 </html>
     `;
 
-    // 4. Dispatch Emails via Brevo API
-    if (brevoApiKey) {
-      try {
-        // A) Email to Plant & Senior Management (with CC to damodharan390@gmail.com for redundancy)
-        const plantEmailPayload = {
-          sender: { name: 'Sri Balaji Gears RFQ Portal', email: 'erp@sribalajigears.com' },
-          to: [{ email: targetEmail }],
-          cc: [{ email: 'damodharan390@gmail.com' }],
-          replyTo: { email: email, name: name },
-          subject: `[NEW RFQ] ${category} - ${company || name} [${referenceId}]`,
-          htmlContent: plantHtml
-        };
+    const plantEmailPayload = {
+      sender: { name: 'Sri Balaji Gears RFQ Portal', email: 'erp@sribalajigears.com' },
+      to: [{ email: targetEmail }],
+      cc: [{ email: 'damodharan390@gmail.com' }],
+      replyTo: { email: email, name: name },
+      subject: `[NEW RFQ] ${category} - ${company || name} [${referenceId}]`,
+      htmlContent: plantHtml
+    };
 
-        if (fileAttachment && fileAttachment.data) {
-          plantEmailPayload.attachment = [{
-            name: fileAttachment.filename,
-            content: fileAttachment.data.toString('base64')
-          }];
-        }
+    if (safeFilename && fileAttachment && fileAttachment.data) {
+      plantEmailPayload.attachment = [{
+        name: safeFilename,
+        content: fileAttachment.data.toString('base64')
+      }];
+    }
 
-        const plantPromise = fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': brevoApiKey,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify(plantEmailPayload)
-        });
+    const clientEmailPayload = {
+      sender: { name: 'Sri Balaji Gears', email: 'erp@sribalajigears.com' },
+      to: [{ email: email, name: name }],
+      replyTo: { name: 'Sri Balaji Gears Engineering Desk', email: 'erp@sribalajigears.com' },
+      subject: `Quotation Enquiry Received [${referenceId}] | Sri Balaji Gears`,
+      htmlContent: clientHtml
+    };
 
-        // B) Official Confirmation Receipt to the Customer
-        const clientEmailPayload = {
-          sender: { name: 'Sri Balaji Gears', email: 'erp@sribalajigears.com' },
-          to: [{ email: email, name: name }],
-          replyTo: { name: 'Sri Balaji Gears Engineering Desk', email: 'erp@sribalajigears.com' },
-          subject: `Quotation Enquiry Received [${referenceId}] | Sri Balaji Gears`,
-          htmlContent: clientHtml
-        };
+    const [plantRes, clientRes] = await Promise.all([
+      fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoApiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(plantEmailPayload)
+      }),
+      fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoApiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(clientEmailPayload)
+      })
+    ]);
 
-        const clientPromise = fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': brevoApiKey,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify(clientEmailPayload)
-        });
+    if (!plantRes.ok) {
+      const errText = await plantRes.text().catch(() => '');
+      console.error('Brevo plant email dispatch failed:', plantRes.status, errText);
+      return res.status(502).json({
+        success: false,
+        error: 'Unable to deliver your enquiry to the plant mailbox at this moment. Please email erp@sribalajigears.com directly or call +91 73733 34411.'
+      });
+    }
 
-        // Execute both concurrently
-        await Promise.allSettled([plantPromise, clientPromise]);
-      } catch (mailErr) {
-        console.error('Brevo API dispatch warning:', mailErr);
-      }
+    if (!clientRes.ok) {
+      const errText = await clientRes.text().catch(() => '');
+      console.warn('Brevo customer confirmation receipt warning:', clientRes.status, errText);
     }
 
     return res.status(200).json({
       success: true,
       reference_id: referenceId,
+      receipt_sent: clientRes.ok,
       message: 'Thank you! Your quotation enquiry has been successfully transmitted to our engineering team.'
     });
   } catch (err) {
+    if (err && err.message === 'PAYLOAD_TOO_LARGE') {
+      return res.status(413).json({
+        success: false,
+        error: 'Uploaded file exceeds the 15 MB limit.'
+      });
+    }
     console.error('API Error:', err);
     return res.status(500).json({
       success: false,

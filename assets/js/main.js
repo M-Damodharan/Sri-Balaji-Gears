@@ -410,6 +410,43 @@
       const btnIcon = document.getElementById('btnIcon');
       const statusEl = document.getElementById('status');
 
+      const formData = new FormData(enquiryForm);
+      const name = String(formData.get('name') || '').trim();
+      const company = String(formData.get('company') || '').trim();
+      const email = String(formData.get('email') || '').trim();
+      const phone = String(formData.get('phone') || '').trim();
+      const fileInput = enquiryForm.querySelector('input[type="file"]');
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (statusEl) {
+          statusEl.className = 'form-status error';
+          statusEl.style.display = 'block';
+          statusEl.textContent = 'Please enter a valid corporate or business email address.';
+        }
+        return;
+      }
+
+      const phoneDigits = phone.replace(/\D/g, '');
+      if (!/^[+\d\s\-().]{7,25}$/.test(phone) || phoneDigits.length < 7) {
+        if (statusEl) {
+          statusEl.className = 'form-status error';
+          statusEl.style.display = 'block';
+          statusEl.textContent = 'Please enter a valid telephone or mobile number (at least 7 digits).';
+        }
+        return;
+      }
+
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        if (fileInput.files[0].size > 15 * 1024 * 1024) {
+          if (statusEl) {
+            statusEl.className = 'form-status error';
+            statusEl.style.display = 'block';
+            statusEl.textContent = 'Attachment exceeds the 15 MB maximum limit. Please choose a smaller file.';
+          }
+          return;
+        }
+      }
+
       // Set loading state
       if (submitBtn) submitBtn.disabled = true;
       if (btnText) btnText.textContent = 'TRANSMITTING RFQ...';
@@ -420,12 +457,6 @@
         statusEl.style.display = 'block';
         statusEl.innerHTML = `<span class="spinner"></span> Transmitting enquiry &amp; specifications directly to Senior Engineering desk...`;
       }
-
-      const formData = new FormData(enquiryForm);
-      const name = formData.get('name') || '';
-      const company = formData.get('company') || '';
-      const email = formData.get('email') || '';
-      const phone = formData.get('phone') || '';
       let projectType = formData.get('projectType') || 'General Automotive Enquiry';
       const otherCategory = formData.get('otherCategory');
       if (projectType === 'Others' && otherCategory && otherCategory.trim()) {
@@ -479,7 +510,7 @@
                 </div>
               </div>
               <p class="rfq-success-msg">
-                Your enquiry and specifications have been automatically delivered to <strong>erp@sribalajigears.com</strong> and permanently archived for plant review. A formal confirmation receipt has been sent to <strong>${escapeHtml(email)}</strong>.
+                Your enquiry and specifications have been delivered to <strong>erp@sribalajigears.com</strong> for plant review.${data.receipt_sent !== false ? ` A confirmation receipt has been sent to <strong>${escapeHtml(email)}</strong>.` : ''}
               </p>
               <div class="rfq-success-footer">
                 <span class="rfq-meta">⚡ Engineering Review Turnaround: 24–48 Hours</span>
