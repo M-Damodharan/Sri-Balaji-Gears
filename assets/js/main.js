@@ -505,7 +505,7 @@
               <div class="rfq-success-head">
                 <span class="rfq-check-badge">✓</span>
                 <div>
-                  <h4 style="margin:0 0 4px 0; color:#34d399; font-size:1.05rem;">RFQ TRANSMITTED SUCCESSFULLY</h4>
+                  <h4 style="margin:0 0 4px 0; color:var(--accent-emerald); font-size:1.05rem;">RFQ TRANSMITTED SUCCESSFULLY</h4>
                   <div class="rfq-ref-id">Reference ID: <strong>${data.reference_id}</strong></div>
                 </div>
               </div>
@@ -585,7 +585,7 @@
           statusEl.className = 'form-status error';
           statusEl.style.display = 'block';
           statusEl.innerHTML = `
-            <div style="font-weight:700; margin-bottom:6px; color:#f87171;">⚠️ ${escapeHtml(msg)}</div>
+            <div style="font-weight:700; margin-bottom:6px;">⚠️ ${escapeHtml(msg)}</div>
             <div style="margin-top:10px;">
               <a href="mailto:erp@sribalajigears.com?subject=${mailSubject}&body=${mailBody}" class="button sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
                 ✉️ TRANSMIT DIRECTLY VIA EMAIL CLIENT ↗
