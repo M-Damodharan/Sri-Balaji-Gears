@@ -90,6 +90,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-dark: #F5F5F2;
   --bg-primary: #F5F5F2;
   --bg-surface: #FFFFFF;
@@ -1279,7 +1280,7 @@ body.drawer-open {
   color: var(--ink-muted);
   margin-bottom: 16px;
   padding: 4px 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-tint);
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
 }
@@ -1627,7 +1628,7 @@ body.drawer-open {
   font-size: 0.73rem;
   font-family: var(--font-mono);
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-tint);
   border: 1px solid var(--border-subtle);
   padding: 4px 10px;
   border-radius: var(--radius-xs);
@@ -1672,7 +1673,7 @@ body.drawer-open {
   font-size: clamp(2.6rem, 4.2vw, 3.8rem);
   font-weight: 900;
   line-height: 0.95;
-  color: #ffffff;
+  color: var(--ink-heading);
   display: block;
   letter-spacing: -0.01em;
   background: var(--gold-gradient);
@@ -1970,7 +1971,7 @@ body.drawer-open {
 
 .step-card h4 {
   margin-bottom: 8px;
-  color: #ffffff;
+  color: var(--ink-heading);
 }
 
 .step-card p {
@@ -2035,9 +2036,9 @@ body.drawer-open {
   position: absolute;
   top: 12px;
   right: 12px;
-  background: rgba(7, 17, 30, 0.85);
+  background: var(--imglabel-bg);
   backdrop-filter: blur(8px);
-  border: 1px solid var(--border-medium);
+  border: 1px solid var(--border-gold);
   padding: 4px 10px;
   border-radius: var(--radius-pill);
   font-size: 0.72rem;
@@ -2176,7 +2177,7 @@ body.drawer-open {
   gap: 16px;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--ink-heading);
   background: none;
   cursor: pointer;
 }
@@ -2254,7 +2255,7 @@ body.drawer-open {
   font-size: 0.68rem;
   font-family: var(--font-mono);
   color: var(--ink-muted);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-tint);
   border: 1px solid var(--border-subtle);
   padding: 2px 8px;
   border-radius: var(--radius-xs);
@@ -2263,9 +2264,9 @@ body.drawer-open {
 }
 
 .copy-btn:hover {
-  color: #ffffff;
+  color: var(--ink-heading);
   border-color: var(--border-gold);
-  background: rgba(239, 173, 45, 0.15);
+  background: rgba(184, 138, 59, 0.15);
 }
 
 .contact-item p {
@@ -2446,7 +2447,11 @@ body.drawer-open {
   display: block;
   background: rgba(239, 68, 68, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.4);
-  color: #ef4444;
+  color: #f87171;
+}
+
+[data-theme="light"] .form-status.error {
+  color: #b91c1c;
 }
 
 .rfq-success-head {
@@ -2840,7 +2845,7 @@ footer {
   color: var(--ink-dim);
   margin-top: 18px;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--surface-tint);
   border-left: 2px solid var(--border-gold);
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
 }
